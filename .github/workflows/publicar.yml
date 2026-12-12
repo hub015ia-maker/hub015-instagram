@@ -1,0 +1,48 @@
+name: Publicar no Instagram
+
+on:
+  schedule:
+    # 11h30 e 13h30 de Brasília (UTC-3). A segunda é repescagem se a primeira atrasar ou falhar.
+    - cron: "30 14 * * *"
+    - cron: "30 16 * * *"
+  workflow_dispatch:
+    inputs:
+      peca:
+        description: "Código da peça (ex.: C02). Vazio = posts de hoje"
+        required: false
+      teste:
+        description: "Só testar (não publica)"
+        type: boolean
+        default: true
+
+concurrency: publicar
+
+permissions:
+  contents: write
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Publicar
+        env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          BASE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+          PECA: ${{ inputs.peca }}
+          TESTE: ${{ inputs.teste }}
+        run: |
+          ARGS=()
+          if [ -n "$PECA" ]; then ARGS+=(--peca "$PECA"); fi
+          if [ "$TESTE" = "true" ]; then ARGS+=(--teste); fi
+          python publicar.py "${ARGS[@]}"
+      - name: Guardar o que foi publicado
+        if: always()
+        run: |
+          git config user.name "publicador"
+          git config user.email "actions@users.noreply.github.com"
+          git add publicados.json 2>/dev/null || true
+          git diff --cached --quiet || (git commit -m "Publicado no Instagram" && git push)
