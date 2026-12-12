@@ -1,6 +1,6 @@
 """Publica no Instagram os posts do dia (posts.json) pela API do Instagram (login do Instagram).
 
-Roda no GitHub Actions. Variáveis: IG_TOKEN (segredo), BASE_URL (GitHub Pages com a pasta docs/).
+Roda no GitHub Actions. Variáveis: IG_TOKEN (segredo), IG_USER_ID, BASE_URL (GitHub Pages com a pasta docs/).
 Uso:
   python publicar.py                 publica o que vence hoje (hora de Brasília) e ainda não saiu
   python publicar.py --peca C02      publica essa peça agora
@@ -10,7 +10,7 @@ import argparse, json, os, sys, time, urllib.error, urllib.parse, urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-API = "https://graph.instagram.com"
+API = "https://graph.facebook.com/v24.0"  # token de usuário do sistema (EAA...) do app "Hub 015 Publicador"
 RAIZ = Path(__file__).resolve().parent
 FEITOS = RAIZ / "publicados.json"
 
@@ -81,15 +81,15 @@ def main():
         print(f"{agora:%d/%m %H:%M}: nada para publicar agora.")
         return
 
-    ig = chamar("GET", "me", fields="user_id,username")
+    ig = chamar("GET", os.environ["IG_USER_ID"], fields="id,username")
     print(f"Conta: @{ig['username']}")
     base = os.environ["BASE_URL"].rstrip("/")
     for p in fila:
-        c = montar(ig["user_id"], p, base)
+        c = montar(ig["id"], p, base)
         if a.teste:
             print(f"TESTE ok: {p['peca']} montado na Meta (contêiner {c}), nada publicado.")
             continue
-        mid = chamar("POST", f"{ig['user_id']}/media_publish", creation_id=c)["id"]
+        mid = chamar("POST", f"{ig['id']}/media_publish", creation_id=c)["id"]
         link = chamar("GET", mid, fields="permalink").get("permalink", "")
         feitos[p["peca"]] = {"em": agora.isoformat(timespec="minutes"), "id": mid, "link": link}
         FEITOS.write_text(json.dumps(feitos, ensure_ascii=False, indent=2), encoding="utf-8")
