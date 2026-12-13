@@ -23,11 +23,22 @@ def chamar(metodo, caminho, **dados):
         req = urllib.request.Request(f"{url}?{corpo.decode()}")
     else:
         req = urllib.request.Request(url, data=corpo, method="POST")
-    try:
-        with urllib.request.urlopen(req, timeout=120) as r:
-            return json.load(r)
-    except urllib.error.HTTPError as e:
-        raise SystemExit(f"Erro da Meta em {metodo} {caminho}: {e.code} {e.read().decode()}")
+    for tentativa in range(5):
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            texto = e.read().decode()
+            try:
+                err = json.loads(texto).get("error", {})
+            except ValueError:
+                err = {}
+            # limite de chamadas da Meta (#4, #17, #32, #613) é passageiro: espera e tenta de novo
+            if tentativa < 4 and (err.get("is_transient") or err.get("code") in (4, 17, 32, 613)):
+                print(f"Meta pediu pausa ({err.get('code')}); nova tentativa em 2 min.")
+                time.sleep(120)
+                continue
+            raise SystemExit(f"Erro da Meta em {metodo} {caminho}: {e.code} {texto}")
 
 
 def esperar_pronto(container, limite=600):
@@ -38,7 +49,7 @@ def esperar_pronto(container, limite=600):
             return
         if st.get("status_code") in ("ERROR", "EXPIRED"):
             raise SystemExit(f"Contêiner {container} falhou: {st}")
-        time.sleep(10)
+        time.sleep(15)
     raise SystemExit(f"Contêiner {container} não ficou pronto em {limite}s")
 
 
