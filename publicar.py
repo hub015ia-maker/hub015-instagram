@@ -42,14 +42,15 @@ def chamar(metodo, caminho, **dados):
 
 
 def esperar_pronto(container, limite=600):
+    # espera antes de perguntar: cada consulta gasta a cota de chamadas do app (limite #4 da Meta)
     inicio = time.time()
     while time.time() - inicio < limite:
+        time.sleep(20)
         st = chamar("GET", container, fields="status_code,status")
         if st.get("status_code") == "FINISHED":
             return
         if st.get("status_code") in ("ERROR", "EXPIRED"):
             raise SystemExit(f"Contêiner {container} falhou: {st}")
-        time.sleep(15)
     raise SystemExit(f"Contêiner {container} não ficou pronto em {limite}s")
 
 
