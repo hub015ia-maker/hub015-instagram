@@ -60,6 +60,21 @@ def montar(ig, post, base):
     return c
 
 
+def montar_story(ig, post, base):
+    # A API não repassa o post para o Story (sem figurinha do post): sobe o vídeo do Reel ou a arte story.jpg.
+    pasta = f"{base}/{post['peca']}"
+    if post["tipo"] == "REELS":
+        c = chamar("POST", f"{ig}/media", media_type="STORIES", video_url=f"{pasta}/reel.mp4")["id"]
+    else:
+        c = chamar("POST", f"{ig}/media", media_type="STORIES", image_url=f"{pasta}/story.jpg")["id"]
+    esperar_pronto(c)
+    return c
+
+
+def salvar(feitos):
+    FEITOS.write_text(json.dumps(feitos, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--peca")
@@ -76,7 +91,7 @@ def main():
     else:
         hoje, hora = agora.strftime("%Y-%m-%d"), agora.strftime("%H:%M")
         fila = [p for p in posts if p["data"] == hoje and p["hora"] <= hora]
-    fila = [p for p in fila if a.teste or p["peca"] not in feitos]
+    fila = [p for p in fila if a.teste or "story" not in feitos.get(p["peca"], {})]
     if not fila:
         print(f"{agora:%d/%m %H:%M}: nada para publicar agora.")
         return
@@ -84,16 +99,29 @@ def main():
     ig = chamar("GET", os.environ["IG_USER_ID"], fields="id,username")
     print(f"Conta: @{ig['username']}")
     base = os.environ["BASE_URL"].rstrip("/")
+    erro = False
     for p in fila:
-        c = montar(ig["id"], p, base)
         if a.teste:
-            print(f"TESTE ok: {p['peca']} montado na Meta (contêiner {c}), nada publicado.")
+            c, s = montar(ig["id"], p, base), montar_story(ig["id"], p, base)
+            print(f"TESTE ok: {p['peca']} feed {c} + story {s} montados na Meta, nada publicado.")
             continue
-        mid = chamar("POST", f"{ig['id']}/media_publish", creation_id=c)["id"]
-        link = chamar("GET", mid, fields="permalink").get("permalink", "")
-        feitos[p["peca"]] = {"em": agora.isoformat(timespec="minutes"), "id": mid, "link": link}
-        FEITOS.write_text(json.dumps(feitos, ensure_ascii=False, indent=2), encoding="utf-8")
-        print(f"PUBLICADO: {p['peca']} {link}")
+        if p["peca"] not in feitos:  # feed primeiro; se só o Story falhou antes, não repete o feed
+            c = montar(ig["id"], p, base)
+            mid = chamar("POST", f"{ig['id']}/media_publish", creation_id=c)["id"]
+            link = chamar("GET", mid, fields="permalink").get("permalink", "")
+            feitos[p["peca"]] = {"em": agora.isoformat(timespec="minutes"), "id": mid, "link": link}
+            salvar(feitos)
+            print(f"PUBLICADO no feed: {p['peca']} {link}")
+        try:
+            s = montar_story(ig["id"], p, base)
+            feitos[p["peca"]]["story"] = chamar("POST", f"{ig['id']}/media_publish", creation_id=s)["id"]
+            salvar(feitos)
+            print(f"PUBLICADO no Story: {p['peca']}")
+        except SystemExit as e:
+            erro = True
+            print(f"Story de {p['peca']} falhou (o feed já saiu; a próxima rodada tenta de novo): {e}")
+    if erro:
+        return 1
 
 
 if __name__ == "__main__":
