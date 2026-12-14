@@ -91,6 +91,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--peca")
     ap.add_argument("--teste", action="store_true")
+    ap.add_argument("--verificar", action="store_true", help="falha (código 1) se algum post vencido hoje ainda não saiu no feed")
     a = ap.parse_args()
 
     posts = json.loads((RAIZ / "posts.json").read_text(encoding="utf-8"))
@@ -103,6 +104,12 @@ def main():
     else:
         hoje, hora = agora.strftime("%Y-%m-%d"), agora.strftime("%H:%M")
         fila = [p for p in posts if p["data"] == hoje and p["hora"] <= hora]
+    if a.verificar:
+        faltam = [p["peca"] for p in fila if p["peca"] not in feitos]
+        if faltam:
+            raise SystemExit(f"Post de hoje não saiu no feed: {', '.join(faltam)}")
+        print("Posts de hoje conferidos: todos no feed.")
+        return
     fila = [p for p in fila if a.teste or "story" not in feitos.get(p["peca"], {})]
     if not fila:
         print(f"{agora:%d/%m %H:%M}: nada para publicar agora.")
