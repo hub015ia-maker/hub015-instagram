@@ -119,7 +119,13 @@ def main():
             continue
         if p["peca"] not in feitos:  # feed primeiro; se só o Story falhou antes, não repete o feed
             c = montar(ig["id"], p, base)
-            mid = chamar("POST", f"{ig['id']}/media_publish", creation_id=c)["id"]
+            try:
+                mid = chamar("POST", f"{ig['id']}/media_publish", creation_id=c)["id"]
+            except SystemExit:
+                # a Meta às vezes devolve erro mas publica mesmo assim: se o contêiner consta como PUBLISHED, pega o post mais recente
+                if chamar("GET", c, fields="status_code").get("status_code") != "PUBLISHED":
+                    raise
+                mid = chamar("GET", f"{ig['id']}/media", fields="id", limit="1")["data"][0]["id"]
             link = chamar("GET", mid, fields="permalink").get("permalink", "")
             feitos[p["peca"]] = {"em": agora.isoformat(timespec="minutes"), "id": mid, "link": link}
             salvar(feitos)
