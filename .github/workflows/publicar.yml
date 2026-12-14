@@ -24,6 +24,7 @@ concurrency: publicar
 
 permissions:
   contents: write
+  issues: write
 
 jobs:
   publicar:
@@ -52,3 +53,16 @@ jobs:
           git config user.email "actions@users.noreply.github.com"
           git add publicados.json 2>/dev/null || true
           git diff --cached --quiet || (git commit -m "Publicado no Instagram" && git push)
+      - name: Conferir se o post de hoje saiu (última repescagem)
+        if: github.event.schedule == '30 18 * * *'
+        env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+        run: python publicar.py --verificar
+      - name: Avisar se falhou
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create --repo "$GITHUB_REPOSITORY" \
+            --title "Instagram: post de hoje não saiu ($(TZ=America/Sao_Paulo date +%d/%m %H:%M))" \
+            --body "A execução falhou ou o post do dia não foi publicado. Log: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
