@@ -2,9 +2,14 @@ name: Publicar no Instagram
 
 on:
   schedule:
-    # 11h30 e 13h30 de Brasília (UTC-3). A segunda é repescagem se a primeira atrasar ou falhar.
+    # 11h30 de Brasília (UTC-3) e repescagens até as 15h30: o cron do GitHub atrasa ou pula execuções.
+    # Sem risco de post em dobro: publicados.json impede repetir peça já publicada.
     - cron: "30 14 * * *"
+    - cron: "0 15 * * *"
+    - cron: "30 15 * * *"
     - cron: "30 16 * * *"
+    - cron: "30 17 * * *"
+    - cron: "30 18 * * *"
   workflow_dispatch:
     inputs:
       peca:
